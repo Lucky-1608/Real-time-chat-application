@@ -85,6 +85,16 @@ flowchart LR
 8. **Soft-Delete & Account Anonymization:** Clearing `text` to `""` and anonymizing deleted accounts to `"Deleted user"` preserves conversation continuity without retaining deleted content or PII.
 9. **Atomic Scheduled Leases & Idempotency:** `findOneAndUpdate` leases + unique `Message.scheduledKey` deliver at-least-once without duplicate messages after crashes.
 10. **Horizontal Scaling with Redis:** `@socket.io/redis-adapter` + `rate-limit-redis` propagate room broadcasts, rate limits, and cross-node `disconnectSockets()` revocations.
+11. **Multi-Tenant Isolation & SSRF Defense (Phases 10–16):** `tenantPlugin` enforces `workspace` scoping on every query; `ssrfGuard.js` blocks private/reserved IPv4/IPv6/mapped CIDRs, pins resolved DNS IPs to defeat DNS rebinding, and blocks redirects.
+
+---
+
+## Platform Capabilities (Phases 10–17)
+
+- **Multi-Tenant Workspaces & Onboarding:** `Workspace` / `WorkspaceMember` / `WorkspaceInvite` (`allowedInviteDomains`, atomic `maxUses`), `ws:<id>` socket rooms + in-place `workspace:switch`, `/w/:slug/rooms/:id` URL routing, `#General` / `#random` / `Welcome Bot` (`isSystem: true`) seeding, resumable onboarding tour, and one-click demo content.
+- **Developer Platform:** Workspace-scoped `Bot` identities (`BOT` badge, password login blocked), declarative slash command registry (`/help`, `/me`, `/shrug`, `/topic`, `/poll`, timezone-aware `/remind`, `/giphy` with CSP allowlist, `/summarize`) with ephemeral isolation, incoming webhooks (`generic` & `github` `X-Hub-Signature-256` + 24h `Idempotency-Key`), and outgoing webhooks with HMAC-SHA256 signing, 6-attempt exponential backoff, dead-lettering, auto-disable, and SSRF protection.
+- **AI, Real-Time Media, Reach, Billing & Retention:** Tenant- and room-isolated semantic search & Workspace RAG Q&A (`<untrusted_context>` prompt-injection delimiting + `allowExternalProcessing` gate), WebRTC signaling + 300s ephemeral HMAC TURN credentials, encrypted Web Push subscriptions & email digests, plan quotas + signed idempotent billing webhooks, and per-workspace retention sweeping.
+- **External Data Flows & Threat Model:** See [`docs/DATA_FLOWS.md`](docs/DATA_FLOWS.md) and [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
 ---
 
