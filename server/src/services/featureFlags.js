@@ -19,6 +19,7 @@ export const FLAG_NAMES = [
   'calls',
   'notifications',
   'billing',
+  'retentionSweeper',
 ];
 
 const CACHE_TTL_MS = 5000;
@@ -75,6 +76,10 @@ function getEnvDefaults() {
       env.NODE_ENV === 'production'
         ? process.env.FLAG_BILLING === 'true'
         : process.env.FLAG_BILLING !== 'false',
+    retentionSweeper:
+      env.NODE_ENV === 'production'
+        ? process.env.FLAG_RETENTION_SWEEPER === 'true'
+        : process.env.FLAG_RETENTION_SWEEPER !== 'false',
   };
 }
 

@@ -50,6 +50,19 @@ export const scanResultsCounter = new client.Counter({
   registers: [register],
 });
 
+export const retentionSweptCounter = new client.Counter({
+  name: 'chat_retention_swept_messages_total',
+  help: 'Total messages removed by workspace retention policy sweeper',
+  registers: [register],
+});
+
+export const outgoingWebhookDeliveriesCounter = new client.Counter({
+  name: 'chat_outgoing_webhook_deliveries_total',
+  help: 'Outgoing webhook delivery outcomes',
+  labelNames: ['status'],
+  registers: [register],
+});
+
 export const schedulerLagGauge = new client.Gauge({
   name: 'chat_scheduler_lag_seconds',
   help: 'Lag in seconds between scheduled sendAt and actual execution',
