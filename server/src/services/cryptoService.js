@@ -33,7 +33,7 @@ export function encryptField(
   if (plaintext === null || plaintext === undefined) return null;
   const keyBuf = deriveKey32(key);
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', keyBuf, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', keyBuf, iv, { authTagLength: 16 });
   const encrypted = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
   const authTag = cipher.getAuthTag();
   return `${keyId}:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
@@ -53,8 +53,14 @@ export function decryptField(payload, { keysById } = {}) {
   }
   const keyBuf = Buffer.isBuffer(rawOrBuf) ? rawOrBuf : deriveKey32(rawOrBuf);
 
-  const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuf, Buffer.from(ivHex, 'hex'));
-  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  const authTag = Buffer.from(tagHex, 'hex');
+  if (authTag.length !== 16) {
+    throw new Error('Invalid AES-GCM auth tag length');
+  }
+  const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuf, Buffer.from(ivHex, 'hex'), {
+    authTagLength: 16,
+  });
+  decipher.setAuthTag(authTag);
   const decrypted = Buffer.concat([
     decipher.update(Buffer.from(cipherHex, 'hex')),
     decipher.final(),

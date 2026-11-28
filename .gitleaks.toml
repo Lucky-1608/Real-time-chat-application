@@ -1,0 +1,22 @@
+title = "PulseChat Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "False positives: documented test, CI E2E, and local docker-compose dummy secrets (non-production placeholders)"
+paths = [
+  '''^server/tests/setup\.js$''',
+  '''^server/tests/outgoingWebhooksAndSsrf\.test\.js$''',
+  '''^\.github/workflows/ci\.yml$''',
+  '''^docker-compose\.yml$''',
+]
+regexes = [
+  '''test-secret-that-is-definitely-at-least-32-chars-long''',
+  '''test-encryption-key-at-least-32-chars-long-for-aes-gcm''',
+  '''whsec_test_secret_123456''',
+  '''ci-e2e-jwt-secret-must-be-at-least-32-chars''',
+  '''ci-e2e-encryption-key-at-least-32-chars''',
+  '''local-dev-jwt-secret-must-be-at-least-32-chars''',
+  '''local-dev-encryption-key-at-least-32-chars''',
+]
