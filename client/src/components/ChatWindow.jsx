@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useChat } from '../hooks/useChat.js';
+import { useCall } from '../hooks/useCall.js';
 import { useTypingIndicator } from '../hooks/useTypingIndicator.js';
 import ConnectionStatus from './ConnectionStatus.jsx';
 import RoomSidebar from './RoomSidebar.jsx';
@@ -17,6 +18,7 @@ import SecuritySettingsModal from './SecuritySettingsModal.jsx';
 import AdminDashboardModal from './AdminDashboardModal.jsx';
 import OnboardingTour from './OnboardingTour.jsx';
 import WebhooksModal from './WebhooksModal.jsx';
+import CallPanel from './CallPanel.jsx';
 import styles from './ChatWindow.module.css';
 
 export default function ChatWindow() {
@@ -24,9 +26,9 @@ export default function ChatWindow() {
   const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
   const [usersDrawerOpen, setUsersDrawerOpen] = useState(false);
   const [activeModal, setActiveModal] = useState(null);
-  const [inCall, setInCall] = useState(false);
 
   const {
+    socket,
     workspaces,
     activeWorkspace,
     switchWorkspace,
@@ -83,6 +85,20 @@ export default function ChatWindow() {
   } = useChat();
 
   const { notifyTyping, stopTyping } = useTypingIndicator(emitTypingStart, emitTypingStop);
+  const {
+    inCall,
+    localStream,
+    remotePeers,
+    incomingCall,
+    micMuted,
+    videoEnabled,
+    callError,
+    startCall,
+    endCall,
+    toggleMute,
+    toggleVideo,
+    dismissError,
+  } = useCall({ socket, activeRoomId, currentUser: user });
 
   const onlineUserIds = useMemo(
     () => new Set(onlineUsers.map((u) => u.userId)),
@@ -151,7 +167,9 @@ export default function ChatWindow() {
             onOpenAdmin={() => setActiveModal('admin-dashboard')}
             onOpenTour={reopenTour}
             onOpenWebhooks={() => setActiveModal('webhooks')}
-            onStartCall={() => setInCall((prev) => !prev)}
+            onStartAudioCall={() => startCall({ video: false })}
+            onStartVideoCall={() => startCall({ video: true })}
+            onEndCall={endCall}
             inCall={inCall}
             onLogout={logout}
           />
@@ -177,38 +195,23 @@ export default function ChatWindow() {
             </div>
           )}
 
-          {inCall && activeRoom && (
-            <div
-              role="region"
-              aria-label="Active call"
-              style={{
-                padding: '0.45rem 1rem',
-                background: '#0f172a',
-                color: '#f8fafc',
-                borderBottom: '1px solid #334155',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: '0.85rem',
-              }}
-            >
-              <span>Voice/Video Call connected in {roomLabel}</span>
-              <button
-                type="button"
-                onClick={() => setInCall(false)}
-                style={{
-                  background: '#991b1b',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '0.25rem 0.65rem',
-                  cursor: 'pointer',
-                }}
-              >
-                End Call
-              </button>
-            </div>
-          )}
+          <CallPanel
+            inCall={inCall}
+            incomingCall={incomingCall}
+            localStream={localStream}
+            remotePeers={remotePeers}
+            micMuted={micMuted}
+            videoEnabled={videoEnabled}
+            callError={callError}
+            roomLabel={roomLabel}
+            currentUsername={user?.username}
+            onJoinAudio={() => startCall({ video: false })}
+            onJoinVideo={() => startCall({ video: true })}
+            onEndCall={endCall}
+            onToggleMute={toggleMute}
+            onToggleVideo={toggleVideo}
+            onDismissError={dismissError}
+          />
 
           <main className={styles.chatMain}>
             <MessageList

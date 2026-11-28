@@ -44,6 +44,7 @@ function sortRoomsByActivity(rooms) {
 export function useChat() {
   const { token, user, logout, forceSignOut, refreshSession } = useAuth();
   const socketRef = useRef(null);
+  const [socketInstance, setSocketInstance] = useState(null);
   const hasConnectedOnceRef = useRef(false);
 
   const [workspaces, setWorkspaces] = useState([]);
@@ -433,6 +434,7 @@ export function useChat() {
       reconnectionDelayMax: 5000,
     });
     socketRef.current = socket;
+    setSocketInstance(socket);
 
     const handleConnect = async () => {
       setConnectionStatus('connected');
@@ -803,6 +805,7 @@ export function useChat() {
       socket.removeAllListeners();
       socket.disconnect();
       socketRef.current = null;
+      setSocketInstance(null);
     };
   }, [user?.id, logout, forceSignOut, refreshSession, registerUsers, selectRoom]);
 
@@ -1198,6 +1201,7 @@ export function useChat() {
   );
 
   return {
+    socket: socketInstance,
     workspaces,
     activeWorkspace,
     switchWorkspace,

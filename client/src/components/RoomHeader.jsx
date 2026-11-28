@@ -23,7 +23,9 @@ export default function RoomHeader({
   onOpenAdmin,
   onOpenTour,
   onOpenWebhooks,
-  onStartCall,
+  onStartAudioCall,
+  onStartVideoCall,
+  onEndCall,
   inCall = false,
   onLogout,
 }) {
@@ -120,14 +122,36 @@ export default function RoomHeader({
           </button>
         )}
 
-        {room && onStartCall && (
+        {room && !inCall && onStartAudioCall && (
           <button
             type="button"
             className={styles.actionBtn}
-            onClick={onStartCall}
-            title={inCall ? 'Leave voice/video call' : 'Join voice/video call'}
+            onClick={onStartAudioCall}
+            title="Start voice call"
           >
-            {inCall ? 'Leave Call' : 'Call'}
+            Audio Call
+          </button>
+        )}
+
+        {room && !inCall && onStartVideoCall && (
+          <button
+            type="button"
+            className={styles.actionBtn}
+            onClick={onStartVideoCall}
+            title="Start video call"
+          >
+            Video Call
+          </button>
+        )}
+
+        {room && inCall && onEndCall && (
+          <button
+            type="button"
+            className={`${styles.actionBtn} ${styles.dangerBtn}`}
+            onClick={onEndCall}
+            title="Leave call"
+          >
+            End Call
           </button>
         )}
 
