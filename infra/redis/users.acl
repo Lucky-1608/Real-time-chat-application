@@ -1,0 +1,5 @@
+user default off
+user pulse_cache on >pulse-cache-dev-pass ~cache:* ~pulsechat:* +@read +@write +@keyspace -@dangerous -keys -flushall -flushdb -config -debug
+user pulse_queue on >pulse-queue-dev-pass ~queue:* ~bull:* +@all -@dangerous -keys -flushall -flushdb -config -debug
+user pulse_ratelimit on >pulse-rl-dev-pass ~rl:* +@read +@write +@scripting +del +expire +pttl +incr +decr -@dangerous -keys -flushall -flushdb -config -debug
+user pulse_socket on >pulse-socket-dev-pass ~socket.io* &* +@pubsub +@connection +@read +@write -@dangerous -keys -flushall -flushdb -config -debug

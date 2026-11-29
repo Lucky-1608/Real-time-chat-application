@@ -33,6 +33,7 @@ import { defaultFloodControl } from './services/floodControl.js';
 import { requestIdMiddleware } from './services/logger.js';
 import { httpDurationHistogram, register as metricsRegister } from './services/metricsService.js';
 import { getFlags } from './services/featureFlags.js';
+import { getMongooseRuntimeOptions } from './services/dbHardening.js';
 import { defaultKeyring } from './services/keyring.js';
 import { generateOpenApiDocument } from './services/openapi.js';
 import { requireAdmin, requireAuth } from './middleware/auth.js';
@@ -53,7 +54,10 @@ export function createApp({
   askLlmProvider,
   paymentProvider,
 } = {}) {
-  mongoose.set('strictQuery', true);
+  const mongooseOpts = getMongooseRuntimeOptions(env.NODE_ENV);
+  mongoose.set('strictQuery', mongooseOpts.strictQuery);
+  mongoose.set('autoIndex', mongooseOpts.autoIndex);
+  mongoose.set('autoCreate', mongooseOpts.autoCreate);
   const app = express();
   app.use(requestIdMiddleware);
   app.use((req, res, next) => {

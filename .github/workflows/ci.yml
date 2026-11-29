@@ -37,6 +37,39 @@ jobs:
       - run: npm run openapi:check
       - run: npm run test:coverage
 
+  db-least-privilege:
+    name: DB & Redis Least-Privilege Self-Check
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7.0
+        env:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: rootpass
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: server/.nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: cd server && npm ci
+      - name: Initialize MongoDB custom roles
+        run: |
+          docker exec $(docker ps -qf "ancestor=mongo:7.0") mongosh -u root -p rootpass --authenticationDatabase admin < infra/mongo/init-roles.js
+      - name: Verify least privilege
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://pulsechat_app:pulsechat-app-local-pass@127.0.0.1:27017/chat-app?authSource=chat-app
+          MONGO_AUDIT_URI: mongodb://pulsechat_audit:pulsechat-audit-local-pass@127.0.0.1:27017/chat-app?authSource=chat-app
+          MONGO_MIGRATION_URI: mongodb://pulsechat_migrator:pulsechat-migrator-local-pass@127.0.0.1:27017/chat-app?authSource=chat-app
+          JWT_SECRET: ci-server-jwt-secret-must-be-at-least-32-chars
+          ENCRYPTION_KEY: ci-server-encryption-key-at-least-32-chars
+          CLIENT_URL: http://localhost:5173
+        run: cd server && npm run db:verify-least-privilege
+
   client:
     name: Client Lint, Audit & Build
     runs-on: ubuntu-latest

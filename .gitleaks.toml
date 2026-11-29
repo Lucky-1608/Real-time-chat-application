@@ -10,6 +10,8 @@ paths = [
   '''^server/tests/outgoingWebhooksAndSsrf\.test\.js$''',
   '''^\.github/workflows/ci\.yml$''',
   '''^docker-compose\.yml$''',
+  '''^infra/mongo/init-roles\.js$''',
+  '''^infra/redis/users\.acl$''',
 ]
 regexes = [
   '''test-secret-that-is-definitely-at-least-32-chars-long''',

@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { assertProductionDbTls } from '../services/dbHardening.js';
 import { assertProductionSecretsSafe, detectDotEnvFile } from '../services/secretsProvider.js';
 
 const envSchema = z
@@ -81,6 +82,14 @@ const envSchema = z
 
     // Optional Redis URL for Socket.io adapter & distributed rate limiting
     REDIS_URL: z.string().optional().default(''),
+    REDIS_SOCKET_URL: z.string().optional().default(''),
+    REDIS_RATELIMIT_URL: z.string().optional().default(''),
+    REDIS_CACHE_URL: z.string().optional().default(''),
+    REDIS_QUEUE_URL: z.string().optional().default(''),
+    MONGO_AUDIT_URI: z.string().optional().default(''),
+    MONGO_MIGRATION_URI: z.string().optional().default(''),
+    LEAST_PRIVILEGE_SELF_CHECK: z.enum(['true', 'false']).default('false'),
+    ALLOW_INSECURE_LOCAL_DB: z.enum(['true', 'false']).default('false'),
   })
   .superRefine((data, ctx) => {
     const anyS3Set = Boolean(
@@ -131,6 +140,13 @@ export function parseEnv(rawEnv) {
       .join('\n');
     throw new Error(`Invalid environment configuration:\n${formatted}`);
   }
+
+  assertProductionDbTls({
+    nodeEnv: result.data.NODE_ENV,
+    mongoUri: result.data.MONGO_URI,
+    redisUrl: result.data.REDIS_SOCKET_URL || result.data.REDIS_URL,
+    allowInsecureLocalDb: result.data.ALLOW_INSECURE_LOCAL_DB === 'true',
+  });
 
   return result.data;
 }

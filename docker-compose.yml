@@ -2,9 +2,10 @@ services:
   mongo:
     image: mongo:7.0
     ports:
-      - '27017:27017'
+      - '127.0.0.1:27017:27017'
     volumes:
       - mongo_data:/data/db
+      - ./infra/mongo/init-roles.js:/docker-entrypoint-initdb.d/init-roles.js:ro
     healthcheck:
       test: ['CMD', 'mongosh', '--eval', 'db.adminCommand("ping")']
       interval: 15s
@@ -13,10 +14,14 @@ services:
 
   redis:
     image: redis:7.4-alpine
+    command: ['redis-server', '/usr/local/etc/redis/redis.conf']
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - ./infra/redis/users.acl:/usr/local/etc/redis/users.acl:ro
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ['CMD', 'redis-cli', '--user', 'pulse_cache', '--pass', 'pulse-cache-dev-pass', 'ping']
       interval: 15s
       timeout: 5s
       retries: 5
@@ -40,7 +45,7 @@ services:
       NODE_ENV: development
       PORT: 4000
       MONGO_URI: mongodb://mongo:27017/chat-app
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://pulse_socket:pulse-socket-dev-pass@redis:6379
       JWT_SECRET: local-dev-jwt-secret-must-be-at-least-32-chars
       ENCRYPTION_KEY: local-dev-encryption-key-at-least-32-chars
       CLIENT_URL: http://localhost:5173

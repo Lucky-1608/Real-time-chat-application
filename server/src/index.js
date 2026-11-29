@@ -8,16 +8,40 @@ import { attachSockets } from './sockets/index.js';
 import { defaultStorageService } from './services/storage.js';
 import { createClamdScanner, createScanWorker } from './services/scanWorker.js';
 import { createSchedulerService } from './services/schedulerService.js';
+import { closeAuditConnection, initAuditConnection } from './services/auditService.js';
+import { getMongooseRuntimeOptions } from './services/dbHardening.js';
+import { verifyLeastPrivilege } from './services/leastPrivilegeCheck.js';
 
 async function startServer() {
+  const mongooseOpts = getMongooseRuntimeOptions(env.NODE_ENV);
+  mongoose.set('strictQuery', mongooseOpts.strictQuery);
+  mongoose.set('autoIndex', mongooseOpts.autoIndex);
+  mongoose.set('autoCreate', mongooseOpts.autoCreate);
+
   await mongoose.connect(env.MONGO_URI);
   console.log('[db] Connected to MongoDB');
+
+  if (env.MONGO_AUDIT_URI) {
+    await initAuditConnection(env.MONGO_AUDIT_URI);
+    console.log('[db] Connected separate append-only audit pool');
+  }
+
+  const socketRedisUrl = env.REDIS_SOCKET_URL || env.REDIS_URL;
+  if (env.NODE_ENV !== 'production' && env.LEAST_PRIVILEGE_SELF_CHECK === 'true') {
+    await verifyLeastPrivilege({
+      appMongoUri: env.MONGO_URI,
+      auditMongoUri: env.MONGO_AUDIT_URI || undefined,
+      migrationMongoUri: env.MONGO_MIGRATION_URI || undefined,
+      redisUrl: socketRedisUrl || undefined,
+    });
+    console.log('[security] DB & Redis least-privilege self-check passed');
+  }
 
   let adapter;
   let pubClient;
   let subClient;
-  if (env.REDIS_URL) {
-    pubClient = new Redis(env.REDIS_URL);
+  if (socketRedisUrl) {
+    pubClient = new Redis(socketRedisUrl);
     subClient = pubClient.duplicate();
     adapter = createAdapter(pubClient, subClient);
     console.log('[redis] Socket.io Redis adapter enabled');
@@ -58,6 +82,7 @@ async function startServer() {
     scanWorker?.stop();
     io.disconnectSockets(false);
     httpServer.close(async () => {
+      await closeAuditConnection();
       await mongoose.connection.close();
       await Promise.allSettled([pubClient?.quit(), subClient?.quit()]);
       process.exit(0);

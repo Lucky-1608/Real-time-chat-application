@@ -2,6 +2,30 @@ import mongoose from 'mongoose';
 import AuditEvent from '../models/AuditEvent.js';
 
 const SENSITIVE_KEY_PATTERN = /(password|token|secret|text|message|code|hash|key)/i;
+let auditConnection = null;
+let boundAuditModel = null;
+
+export async function initAuditConnection(auditMongoUri) {
+  if (!auditMongoUri) return null;
+  if (auditConnection && auditConnection.readyState === 1) {
+    return boundAuditModel;
+  }
+  auditConnection = await mongoose.createConnection(auditMongoUri).asPromise();
+  boundAuditModel = auditConnection.model('AuditEvent', AuditEvent.schema);
+  return boundAuditModel;
+}
+
+export async function closeAuditConnection() {
+  if (auditConnection) {
+    await auditConnection.close();
+    auditConnection = null;
+    boundAuditModel = null;
+  }
+}
+
+function getAuditModel() {
+  return boundAuditModel || AuditEvent;
+}
 
 function sanitizeMetadata(obj) {
   if (!obj || typeof obj !== 'object') return {};
@@ -28,7 +52,7 @@ export async function audit(action, ctx = {}) {
     const actor =
       ctx.actor && mongoose.isValidObjectId(ctx.actor) ? ctx.actor : null;
 
-    await AuditEvent.create({
+    await getAuditModel().create({
       at: new Date(),
       actor,
       action,
@@ -67,9 +91,10 @@ export async function queryAuditEvents({
   }
 
   const skip = (page - 1) * limit;
+  const AuditModel = getAuditModel();
   const [events, total] = await Promise.all([
-    AuditEvent.find(filter).sort({ at: -1 }).skip(skip).limit(limit).lean(),
-    AuditEvent.countDocuments(filter),
+    AuditModel.find(filter).sort({ at: -1 }).skip(skip).limit(limit).lean(),
+    AuditModel.countDocuments(filter),
   ]);
 
   return {

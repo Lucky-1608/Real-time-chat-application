@@ -9,6 +9,8 @@
     "start": "node src/index.js",
     "migrate:rooms": "node src/scripts/migrateRooms.js",
     "migrate:workspaces": "node src/scripts/migrateWorkspaces.js",
+    "migrate:indexes": "node src/scripts/createIndexes.js",
+    "db:verify-least-privilege": "node src/scripts/verifyLeastPrivilege.js",
     "keys:rotate": "node src/scripts/keysCli.js rotate",
     "keys:retire": "node src/scripts/keysCli.js retire",
     "keys:reencrypt": "node src/scripts/keysCli.js reencrypt",
