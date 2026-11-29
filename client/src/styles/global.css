@@ -8,10 +8,11 @@
 
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #94a3b8;
 
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
+  --accent-text: #60a5fa;
   --accent-soft: rgba(59, 130, 246, 0.14);
 
   --own-bubble: #2563eb;

@@ -29,7 +29,7 @@
   height: 32px;
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -172,7 +172,7 @@
 .dmQuickBtn {
   background: var(--accent-soft);
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: var(--radius-sm);
   padding: 0.15rem 0.45rem;
   font-size: 0.72rem;

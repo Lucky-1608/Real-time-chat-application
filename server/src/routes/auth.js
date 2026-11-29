@@ -88,9 +88,16 @@ function disconnectSessionSockets(io, sessionIds, reason = 'Session revoked') {
   }
 }
 
-export function createAuthRouter({ rateLimiter, passwordService = defaultPasswordService } = {}) {
+export function createAuthRouter({
+  rateLimiter,
+  apiRateLimiter,
+  passwordService = defaultPasswordService,
+} = {}) {
   const router = Router();
 
+  if (apiRateLimiter) {
+    router.use(apiRateLimiter);
+  }
   if (rateLimiter) {
     router.use('/register', rateLimiter);
     router.use('/login', rateLimiter);
@@ -885,7 +892,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
         throw new AppError('Invalid or expired WebAuthn challenge', 401);
       }
 
-      const user = await User.findOne({ 'passkeys.credentialId': response.id });
+      const user = await User.findOne({ 'passkeys.credentialId': { $eq: String(response.id) } });
       if (!user || user.isSystem || user.suspendedAt) {
         throw new AppError('Unauthorized', 401);
       }
@@ -956,7 +963,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
     '/forgot',
     asyncHandler(async (req, res) => {
       const email = String(req.body?.email || '').trim().toLowerCase();
-      const user = email ? await User.findOne({ email, isSystem: { $ne: true } }) : null;
+      const user = email ? await User.findOne({ email: { $eq: email }, isSystem: { $ne: true } }) : null;
       if (!user) {
         // Equalize timing with dummy work
         await passwordService.verifyDummyPassword('dummy-forgot-timing-check');
@@ -994,7 +1001,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
       const tokenHash = hashResetToken(token);
       const user = await User.findOneAndUpdate(
         {
-          passwordResetTokenHash: tokenHash,
+          passwordResetTokenHash: { $eq: String(tokenHash) },
           passwordResetExpiresAt: { $gt: new Date() },
         },
         {

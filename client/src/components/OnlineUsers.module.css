@@ -81,7 +81,7 @@
   margin-left: auto;
   background: var(--accent-soft);
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.72rem;
   font-weight: 600;
   padding: 0.18rem 0.5rem;

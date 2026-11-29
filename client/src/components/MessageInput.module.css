@@ -96,7 +96,7 @@
 .retryUpload {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.72rem;
   cursor: pointer;
   padding: 0;

@@ -63,7 +63,7 @@
   padding: 0.1rem 0.45rem;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .meta {

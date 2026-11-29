@@ -191,6 +191,7 @@ export function createApp({
   const sharedApiLimiter = apiRateLimiter ?? createApiRateLimiter();
   const authRouter = createAuthRouter({
     rateLimiter: authRateLimiter ?? createAuthRateLimiter(),
+    apiRateLimiter: sharedApiLimiter,
     passwordService,
   });
   const roomsRouter = createRoomsRouter({

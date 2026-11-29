@@ -20,7 +20,7 @@ function extractFromLockfile(lockPath, workspaceTag) {
         type: 'library',
         name,
         version: meta.version,
-        purl: `pkg:npm/${name.startsWith('@') ? name.replace('/', '%2F') : name}@${meta.version}`,
+        purl: `pkg:npm/${name.startsWith('@') ? name.replaceAll('/', '%2F') : name}@${meta.version}`,
         scope: meta.dev ? 'optional' : 'required',
         properties: [{ name: 'pulsechat:workspace', value: workspaceTag }],
       };

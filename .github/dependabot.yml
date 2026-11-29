@@ -12,6 +12,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "express-rate-limit"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "rate-limit-redis"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "bcryptjs"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotenv"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "mongoose"
         update-types: ["version-update:semver-major"]
       - dependency-name: "mongodb-memory-server"
@@ -46,6 +52,6 @@ updates:
       - dependency-name: "eslint-plugin-react-hooks"
         update-types: ["version-update:semver-major"]
       - dependency-name: "eslint-plugin-react-refresh"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 0.5.0"]
       - dependency-name: "globals"
         update-types: ["version-update:semver-major"]
