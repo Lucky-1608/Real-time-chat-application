@@ -841,8 +841,7 @@ export function useChat() {
       const rId = activeRoomIdRef.current;
       if ((!trimmed && (!attachments || attachments.length === 0)) || !user || !rId) return;
 
-      const tempId =
-        existingTempId || `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const tempId = existingTempId || `temp-${crypto.randomUUID()}`;
 
       if (existingTempId) {
         setMessagesByRoom((prev) => ({

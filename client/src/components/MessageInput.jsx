@@ -130,7 +130,7 @@ export default function MessageInput({
       }
       const isImage = file.type.startsWith('image/');
       const entry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: crypto.randomUUID(),
         file,
         name: file.name,
         contentType: file.type,

@@ -154,7 +154,7 @@ describe('Sub-phase 8.7: Upload Safety, Quarantine, EXIF Stripping & Malware Sca
       .withMetadata({
         exif: {
           IFD0: { Artist: 'SecretGPSUser' },
-          GPS: { GPSLatitudeRef: 'N' },
+          IFD3: { GPSLatitudeRef: 'N' },
         },
       })
       .toBuffer();

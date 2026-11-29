@@ -95,6 +95,10 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
     router.use('/register', rateLimiter);
     router.use('/login', rateLimiter);
     router.use('/2fa/verify', rateLimiter);
+    router.use('/forgot', rateLimiter);
+    router.use('/reset-password', rateLimiter);
+    router.use('/step-up', rateLimiter);
+    router.use('/passkeys/login', rateLimiter);
   }
 
   router.get('/csrf', (_req, res) => {

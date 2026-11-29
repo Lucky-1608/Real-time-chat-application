@@ -133,7 +133,8 @@ export async function deliverMessage({
           }
           if (m.notificationLevel === 'mentions') {
             if (uniqueMentions.includes(m.user.toString())) return true;
-            const mentionPattern = new RegExp(`@${u.username}\\b`, 'i');
+            const escaped = String(u.username || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const mentionPattern = new RegExp(`@${escaped}\\b`, 'i');
             return mentionPattern.test(text || '');
           }
           return true;

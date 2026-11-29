@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { can } from '../permissions.js';
 
 const MAX_COMMAND_INPUT_LENGTH = 2000;
@@ -119,7 +120,7 @@ function checkCommandRateLimit(cmdName, userId, rateLimit) {
 export function emitEphemeral(io, userId, { roomId, command, text, candidates = null, isError = false }) {
   if (!io || !userId) return;
   io.to(`user:${userId}`).emit('ephemeral:message', {
-    id: `eph-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: `eph-${crypto.randomUUID()}`,
     roomId,
     command,
     text,
