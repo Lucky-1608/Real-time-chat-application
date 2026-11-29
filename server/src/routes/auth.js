@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import User from '../models/User.js';
 import env from '../config/env.js';
@@ -15,6 +16,16 @@ import { requireAuth, signToken } from '../middleware/auth.js';
 import { issueCsrfToken, requireCsrf } from '../middleware/csrf.js';
 import { addUserToGeneralRoom } from '../services/roomMigration.js';
 import { defaultPasswordService, getBackoffSeconds } from '../services/passwordService.js';
+import {
+  consumeChallenge,
+  createPasskeyAuthenticationOptions,
+  createPasskeyRegistrationOptions,
+  detectPasskeyClone,
+  hashResetToken,
+  verifyPasskeyAuthentication,
+  verifyPasskeyRegistration,
+} from '../services/passkeyService.js';
+import { requireStepUp, signStepUpToken } from '../services/stepUpService.js';
 import { decryptField, encryptField } from '../services/cryptoService.js';
 import { audit } from '../services/auditService.js';
 import {
@@ -190,6 +201,11 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
         throw new AppError('Invalid username or password', 401);
       }
 
+      if (!user.passwordHash) {
+        await passwordService.verifyDummyPassword(password);
+        throw new AppError('Invalid username or password', 401);
+      }
+
       const { valid, needsRehash } = await passwordService.verifyPassword(
         password,
         user.passwordHash
@@ -283,6 +299,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
   router.post(
     '/2fa/enable',
     requireAuth,
+    requireStepUp('2fa:enable'),
     asyncHandler(async (req, res) => {
       const parsed = twoFactorCodeSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -428,6 +445,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
   router.post(
     '/2fa/disable',
     requireAuth,
+    requireStepUp('2fa:disable'),
     asyncHandler(async (req, res) => {
       const parsed = twoFactorDisableSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -477,6 +495,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
   router.post(
     '/change-password',
     requireAuth,
+    requireStepUp('password:change'),
     asyncHandler(async (req, res) => {
       const parsed = changePasswordSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -645,6 +664,361 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
         requestId: req.id,
       });
       res.status(200).json({ ok: true, id: sid });
+    })
+  );
+
+  // POST /api/v1/auth/step-up — issue short-lived (5m) purpose- & session-bound step-up token
+  router.post(
+    '/step-up',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const { purpose, password, code, recoveryCode } = req.body || {};
+      if (!purpose || typeof purpose !== 'string') {
+        throw new AppError('Step-up purpose is required', 400);
+      }
+      const user = await User.findById(req.user.id);
+      if (!user || !user.passwordHash) {
+        throw new AppError('Password verification unavailable', 401);
+      }
+      const { valid } = await passwordService.verifyPassword(String(password || ''), user.passwordHash);
+      if (!valid) {
+        throw new AppError('Invalid credentials', 401);
+      }
+      if (user.twoFactorEnabled) {
+        let mfaOk = false;
+        if (code && user.twoFactorSecretEnc) {
+          const secret = decryptField(user.twoFactorSecretEnc);
+          const check = verifyTotpWithReplayCheck(secret, code, user.twoFactorLastStep);
+          if (check.valid) {
+            user.twoFactorLastStep = check.step;
+            await user.save();
+            mfaOk = true;
+          }
+        } else if (recoveryCode) {
+          mfaOk = await consumeRecoveryCode(user._id, recoveryCode);
+        }
+        if (!mfaOk) {
+          throw new AppError('Valid 2FA verification code required', 401);
+        }
+      }
+
+      const stepUpToken = signStepUpToken({
+        userId: user._id.toString(),
+        sid: req.user.sid,
+        purpose,
+      });
+      await audit('auth.step_up', {
+        actor: user._id,
+        targetType: 'session',
+        targetId: req.user.sid,
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        requestId: req.id,
+        metadata: { purpose },
+      });
+      res.status(200).json({ stepUpToken, purpose, expiresIn: 300 });
+    })
+  );
+
+  // Passkey (WebAuthn) management & passwordless login
+  router.get(
+    '/passkeys',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const user = await User.findById(req.user.id, { passkeys: 1 }).lean();
+      if (!user) throw new AppError('Unauthorized', 401);
+      res.status(200).json({
+        passkeys: (user.passkeys || []).map((pk) => ({
+          id: pk._id.toString(),
+          credentialId: pk.credentialId,
+          nickname: pk.nickname,
+          transports: pk.transports || [],
+          backupEligible: Boolean(pk.backupEligible),
+          backedUp: Boolean(pk.backedUp),
+          createdAt: pk.createdAt,
+          lastUsedAt: pk.lastUsedAt,
+        })),
+      });
+    })
+  );
+
+  router.post(
+    '/passkeys/register/options',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const user = await User.findById(req.user.id);
+      if (!user) throw new AppError('Unauthorized', 401);
+      const options = await createPasskeyRegistrationOptions(user);
+      res.status(200).json({ options });
+    })
+  );
+
+  router.post(
+    '/passkeys/register/verify',
+    requireAuth,
+    requireStepUp('passkey:register'),
+    asyncHandler(async (req, res) => {
+      const { response, nickname } = req.body || {};
+      const clientDataB64 = response?.response?.clientDataJSON;
+      if (!clientDataB64) {
+        throw new AppError('Missing WebAuthn registration response', 400);
+      }
+      const clientData = JSON.parse(Buffer.from(clientDataB64, 'base64url').toString('utf8'));
+      const expected = await consumeChallenge(clientData.challenge);
+      if (!expected || expected.type !== 'registration' || expected.userId !== req.user.id) {
+        throw new AppError('Invalid or expired WebAuthn challenge', 400);
+      }
+
+      const user = await User.findById(req.user.id);
+      if (!user) throw new AppError('Unauthorized', 401);
+
+      const verification = await verifyPasskeyRegistration({
+        response,
+        expectedChallenge: clientData.challenge,
+      });
+      if (!verification.verified || !verification.registrationInfo) {
+        throw new AppError('Passkey registration verification failed', 400);
+      }
+
+      const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+      user.passkeys.push({
+        credentialId: credential.id,
+        publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+        counter: credential.counter || 0,
+        transports: response?.response?.transports || [],
+        backupEligible: credentialDeviceType === 'multiDevice',
+        backedUp: Boolean(credentialBackedUp),
+        nickname: String(nickname || 'Passkey').trim().slice(0, 64) || 'Passkey',
+        createdAt: new Date(),
+      });
+      await user.save();
+
+      await audit('auth.passkey_registered', {
+        actor: user._id,
+        targetType: 'user',
+        targetId: user._id.toString(),
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        requestId: req.id,
+        metadata: { credentialId: credential.id },
+      });
+      res.status(201).json({ ok: true, credentialId: credential.id });
+    })
+  );
+
+  router.patch(
+    '/passkeys/:id',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const nickname = String(req.body?.nickname || '').trim().slice(0, 64);
+      if (!nickname) throw new AppError('Nickname is required', 400);
+      const user = await User.findById(req.user.id);
+      if (!user) throw new AppError('Unauthorized', 401);
+      const pk = user.passkeys.id(req.params.id);
+      if (!pk) throw new AppError('Passkey not found', 404);
+      pk.nickname = nickname;
+      await user.save();
+      res.status(200).json({ ok: true, id: pk._id.toString(), nickname: pk.nickname });
+    })
+  );
+
+  router.delete(
+    '/passkeys/:id',
+    requireAuth,
+    requireStepUp('passkey:delete'),
+    asyncHandler(async (req, res) => {
+      const user = await User.findById(req.user.id);
+      if (!user) throw new AppError('Unauthorized', 401);
+      const pk = user.passkeys.id(req.params.id);
+      if (!pk) throw new AppError('Passkey not found', 404);
+
+      const remainingPasskeys = user.passkeys.length - 1;
+      if (!user.passwordHash && remainingPasskeys < 1) {
+        throw new AppError('Cannot remove your last login method', 400);
+      }
+
+      const credentialId = pk.credentialId;
+      pk.deleteOne();
+      await user.save();
+
+      await audit('auth.passkey_deleted', {
+        actor: user._id,
+        targetType: 'user',
+        targetId: user._id.toString(),
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        requestId: req.id,
+        metadata: { credentialId },
+      });
+      res.status(200).json({ ok: true });
+    })
+  );
+
+  router.post(
+    '/passkeys/login/options',
+    asyncHandler(async (_req, res) => {
+      const options = await createPasskeyAuthenticationOptions();
+      res.status(200).json({ options });
+    })
+  );
+
+  router.post(
+    '/passkeys/login/verify',
+    asyncHandler(async (req, res) => {
+      const { response } = req.body || {};
+      const clientDataB64 = response?.response?.clientDataJSON;
+      if (!clientDataB64 || !response?.id) {
+        throw new AppError('Missing WebAuthn assertion response', 400);
+      }
+      const clientData = JSON.parse(Buffer.from(clientDataB64, 'base64url').toString('utf8'));
+      const expected = await consumeChallenge(clientData.challenge);
+      if (!expected || expected.type !== 'authentication') {
+        throw new AppError('Invalid or expired WebAuthn challenge', 401);
+      }
+
+      const user = await User.findOne({ 'passkeys.credentialId': response.id });
+      if (!user || user.isSystem || user.suspendedAt) {
+        throw new AppError('Unauthorized', 401);
+      }
+      const pk = user.passkeys.find((p) => p.credentialId === response.id);
+      if (!pk) throw new AppError('Unauthorized', 401);
+
+      const verification = await verifyPasskeyAuthentication({
+        passkey: pk,
+        response,
+        expectedChallenge: clientData.challenge,
+      });
+      if (!verification.verified || !verification.authenticationInfo) {
+        throw new AppError('Passkey verification failed', 401);
+      }
+
+      const newCounter = verification.authenticationInfo.newCounter;
+      if (detectPasskeyClone(pk.counter, newCounter)) {
+        await audit('auth.passkey_clone_suspected', {
+          actor: user._id,
+          targetType: 'user',
+          targetId: user._id.toString(),
+          ip: req.ip,
+          userAgent: req.headers['user-agent'],
+          requestId: req.id,
+          metadata: { credentialId: pk.credentialId, previousCounter: pk.counter, newCounter },
+        });
+        throw new AppError('Passkey clone suspected; credential rejected', 401);
+      }
+
+      pk.counter = newCounter;
+      pk.lastUsedAt = new Date();
+      await user.save();
+
+      const { session, rawRefreshToken } = await createSession({
+        userId: user._id,
+        userAgent: req.headers['user-agent'],
+        ip: req.ip,
+        authMethods: ['passkey'],
+        authTime: new Date(),
+      });
+      setRefreshCookie(res, rawRefreshToken);
+      const serializedUser = user.toJSON();
+      const token = signToken({ ...serializedUser, sid: session._id.toString() });
+
+      await audit('auth.passkey_login', {
+        actor: user._id,
+        targetType: 'session',
+        targetId: session._id.toString(),
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        requestId: req.id,
+        metadata: { credentialId: pk.credentialId },
+      });
+
+      res.status(200).json({
+        token,
+        user: serializedUser,
+        session: {
+          id: session._id.toString(),
+          expiresAt: session.expiresAt,
+        },
+      });
+    })
+  );
+
+  // Account recovery: uniform response & timing, 15m single-use token, revokes all sessions, preserves 2FA
+  router.post(
+    '/forgot',
+    asyncHandler(async (req, res) => {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const user = email ? await User.findOne({ email, isSystem: { $ne: true } }) : null;
+      if (!user) {
+        // Equalize timing with dummy work
+        await passwordService.verifyDummyPassword('dummy-forgot-timing-check');
+      } else {
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        user.passwordResetTokenHash = hashResetToken(rawToken);
+        user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60_000);
+        await user.save();
+        // Asynchronous dispatch hook (queue/mailer); never log rawToken or return it
+        setImmediate(() => {
+          audit('auth.password_reset_requested', {
+            actor: user._id,
+            targetType: 'user',
+            targetId: user._id.toString(),
+            ip: req.ip,
+            requestId: req.id,
+          }).catch(() => {});
+        });
+      }
+      res.status(200).json({
+        ok: true,
+        message: 'If an account with that email exists, a password reset link has been sent.',
+      });
+    })
+  );
+
+  router.post(
+    '/reset-password',
+    asyncHandler(async (req, res) => {
+      const { token, newPassword } = req.body || {};
+      if (!token || typeof token !== 'string' || !newPassword || typeof newPassword !== 'string') {
+        throw new AppError('Valid reset token and newPassword are required', 400);
+      }
+
+      const tokenHash = hashResetToken(token);
+      const user = await User.findOneAndUpdate(
+        {
+          passwordResetTokenHash: tokenHash,
+          passwordResetExpiresAt: { $gt: new Date() },
+        },
+        {
+          $set: {
+            passwordResetTokenHash: null,
+            passwordResetExpiresAt: null,
+          },
+        },
+        { new: true }
+      );
+      if (!user) {
+        throw new AppError('Invalid or expired password reset token', 400);
+      }
+
+      await passwordService.ensureNotBreached(newPassword);
+      user.passwordHash = await passwordService.hashPassword(newPassword);
+      // Note: twoFactorEnabled is NEVER disabled during password reset.
+      await user.save();
+
+      const revokedIds = await revokeAllUserSessions(user._id, 'password_reset');
+      disconnectSessionSockets(req.app.locals.io, revokedIds, 'Password was reset');
+
+      await audit('auth.password_reset', {
+        actor: user._id,
+        targetType: 'user',
+        targetId: user._id.toString(),
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        requestId: req.id,
+        metadata: { revokedSessions: revokedIds.length, twoFactorPreserved: Boolean(user.twoFactorEnabled) },
+      });
+
+      res.status(200).json({ ok: true });
     })
   );
 

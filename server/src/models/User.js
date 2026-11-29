@@ -20,7 +20,8 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     email: {
       type: String,
@@ -55,6 +56,31 @@ const userSchema = new mongoose.Schema(
     },
     twoFactorLastStep: {
       type: Number,
+      default: null,
+    },
+    passkeys: {
+      type: [
+        {
+          credentialId: { type: String, required: true, index: true },
+          publicKey: { type: String, required: true },
+          counter: { type: Number, default: 0 },
+          transports: { type: [String], default: [] },
+          backupEligible: { type: Boolean, default: false },
+          backedUp: { type: Boolean, default: false },
+          nickname: { type: String, trim: true, maxlength: 64, default: 'Passkey' },
+          createdAt: { type: Date, default: Date.now },
+          lastUsedAt: { type: Date, default: null },
+        },
+      ],
+      default: [],
+    },
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      index: true,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
       default: null,
     },
     recoveryCodeHashes: {

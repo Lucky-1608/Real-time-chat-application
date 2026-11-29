@@ -13,6 +13,7 @@
     "format": "prettier --write \"src/**/*.{js,jsx,css}\""
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
     "highlight.js": "^11.12.0",
     "i18next": "^27.2.9",
     "react": "^18.3.1",

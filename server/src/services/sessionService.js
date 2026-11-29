@@ -50,7 +50,13 @@ export function generateRefreshToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
-export async function createSession({ userId, userAgent = '', ip = '' }) {
+export async function createSession({
+  userId,
+  userAgent = '',
+  ip = '',
+  authMethods = ['password'],
+  authTime = new Date(),
+} = {}) {
   const rawRefreshToken = generateRefreshToken();
   const currentTokenHash = hashRefreshToken(rawRefreshToken);
   const now = new Date();
@@ -63,6 +69,8 @@ export async function createSession({ userId, userAgent = '', ip = '' }) {
     userAgent: String(userAgent || '').slice(0, 300),
     ip: String(ip || '').slice(0, 64),
     lastActiveAt: now,
+    authTime,
+    authMethods,
     expiresAt,
   });
 

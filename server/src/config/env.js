@@ -90,6 +90,12 @@ const envSchema = z
     MONGO_MIGRATION_URI: z.string().optional().default(''),
     LEAST_PRIVILEGE_SELF_CHECK: z.enum(['true', 'false']).default('false'),
     ALLOW_INSECURE_LOCAL_DB: z.enum(['true', 'false']).default('false'),
+
+    // WebAuthn / Passkeys & Step-Up Auth (Sub-phase 18.3)
+    WEBAUTHN_RP_ID: z.string().min(1).default('localhost'),
+    WEBAUTHN_RP_NAME: z.string().min(1).default('PulseChat'),
+    WEBAUTHN_EXPECTED_ORIGINS: z.string().optional().default(''),
+    STEP_UP_ENFORCE: z.enum(['true', 'false']).default('false'),
   })
   .superRefine((data, ctx) => {
     const anyS3Set = Boolean(

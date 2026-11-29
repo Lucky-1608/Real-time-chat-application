@@ -9,6 +9,7 @@ import Session from '../models/Session.js';
 import Report from '../models/Report.js';
 import AuditEvent from '../models/AuditEvent.js';
 import { requireAuth } from '../middleware/auth.js';
+import { requireStepUp } from '../services/stepUpService.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { defaultPasswordService } from '../services/passwordService.js';
@@ -47,6 +48,7 @@ export function createAccountRouter({
   // participants' conversation history remains coherent.
   router.delete(
     '/',
+    requireStepUp('account:delete'),
     asyncHandler(async (req, res) => {
       const parsed = deleteAccountSchema.safeParse(req.body || {});
       if (!parsed.success) {
@@ -162,6 +164,7 @@ export function createAccountRouter({
   // POST /api/account/export — export only the requesting user's own data (1/day limit)
   router.post(
     '/export',
+    requireStepUp('account:export'),
     asyncHandler(async (req, res) => {
       const user = await User.findById(req.user.id);
       if (!user) throw new AppError('Unauthorized', 401);

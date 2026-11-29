@@ -40,6 +40,14 @@ const sessionSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    authTime: {
+      type: Date,
+      default: Date.now,
+    },
+    authMethods: {
+      type: [String],
+      default: ['password'],
+    },
     expiresAt: {
       type: Date,
       required: true,
