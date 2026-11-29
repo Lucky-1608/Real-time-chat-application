@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: server/.nvmrc
+          node-version-file: .nvmrc
       - run: npm run security:threat-check
       - run: npm run sbom:check
 
@@ -63,13 +63,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: server/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: cd server && npm ci
       - name: Initialize MongoDB custom roles
         run: |
-          docker exec $(docker ps -qf "ancestor=mongo:7.0") mongosh -u root -p rootpass --authenticationDatabase admin < infra/mongo/init-roles.js
+          CID=$(docker ps -qf "ancestor=mongo:7.0" | head -n 1)
+          for i in $(seq 1 20); do
+            docker exec "$CID" mongosh -u root -p rootpass --authenticationDatabase admin --eval "db.adminCommand('ping')" >/dev/null 2>&1 && break
+            sleep 2
+          done
+          docker exec -i "$CID" mongosh -u root -p rootpass --authenticationDatabase admin < infra/mongo/init-roles.js
       - name: Verify least privilege
         env:
           NODE_ENV: test
@@ -120,7 +125,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: server/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: |
             server/package-lock.json
