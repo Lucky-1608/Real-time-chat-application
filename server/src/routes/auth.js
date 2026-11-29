@@ -94,21 +94,12 @@ export function createAuthRouter({
   passwordService = defaultPasswordService,
 } = {}) {
   const router = Router();
+  const authLimiter = rateLimiter || ((_req, _res, next) => next());
+  const generalLimiter = apiRateLimiter || authLimiter;
 
-  if (apiRateLimiter) {
-    router.use(apiRateLimiter);
-  }
-  if (rateLimiter) {
-    router.use('/register', rateLimiter);
-    router.use('/login', rateLimiter);
-    router.use('/2fa/verify', rateLimiter);
-    router.use('/forgot', rateLimiter);
-    router.use('/reset-password', rateLimiter);
-    router.use('/step-up', rateLimiter);
-    router.use('/passkeys/login', rateLimiter);
-  }
+  router.use(generalLimiter);
 
-  router.get('/csrf', (_req, res) => {
+  router.get('/csrf', generalLimiter, (_req, res) => {
     const csrfToken = issueCsrfToken(res);
     res.status(200).json({ csrfToken });
   });
@@ -117,6 +108,7 @@ export function createAuthRouter({
   // returns 409 when a username is taken; timing is kept consistent via argon2id hashing only after check.
   router.post(
     '/register',
+    authLimiter,
     asyncHandler(async (req, res) => {
       const parsed = registerSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -126,7 +118,7 @@ export function createAuthRouter({
       const { username, password } = parsed.data;
       const usernameLower = username.toLowerCase();
 
-      const existing = await User.findOne({ usernameLower }).lean();
+      const existing = await User.findOne({ usernameLower: { $eq: usernameLower } }).lean();
       if (existing) {
         throw new AppError('Username is already taken', 409);
       }
@@ -170,6 +162,7 @@ export function createAuthRouter({
 
   router.post(
     '/login',
+    authLimiter,
     asyncHandler(async (req, res) => {
       const parsed = loginSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -179,7 +172,7 @@ export function createAuthRouter({
       const { username, password } = parsed.data;
       const usernameLower = username.toLowerCase();
 
-      const user = await User.findOne({ usernameLower });
+      const user = await User.findOne({ usernameLower: { $eq: usernameLower } });
 
       if (!user || user.isSystem) {
         // Constant-time defense: run a full argon2 verification against a dummy hash
@@ -299,9 +292,10 @@ export function createAuthRouter({
 
   router.post(
     '/2fa/setup',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
 
       const { secret, otpauthUri, qrDataUrl } = await generateTotpSetup(user.username);
@@ -314,6 +308,7 @@ export function createAuthRouter({
 
   router.post(
     '/2fa/enable',
+    generalLimiter,
     requireAuth,
     requireStepUp('2fa:enable'),
     asyncHandler(async (req, res) => {
@@ -322,7 +317,7 @@ export function createAuthRouter({
         throw new AppError(parsed.error.issues[0]?.message || 'Invalid code', 400);
       }
 
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user || !user.twoFactorPendingSecretEnc) {
         throw new AppError('Start 2FA setup first', 400);
       }
@@ -360,6 +355,7 @@ export function createAuthRouter({
 
   router.post(
     '/2fa/verify',
+    authLimiter,
     asyncHandler(async (req, res) => {
       const parsed = twoFactorVerifySchema.safeParse(req.body);
       if (!parsed.success) {
@@ -368,7 +364,7 @@ export function createAuthRouter({
 
       const { mfaToken, code, recoveryCode } = parsed.data;
       const { userId } = verifyMfaPendingToken(mfaToken);
-      const user = await User.findById(userId);
+      const user = await User.findOne({ _id: { $eq: userId } });
       if (!user || !user.twoFactorEnabled || !user.twoFactorSecretEnc) {
         throw new AppError('Invalid or expired MFA session', 401);
       }
@@ -460,6 +456,7 @@ export function createAuthRouter({
 
   router.post(
     '/2fa/disable',
+    generalLimiter,
     requireAuth,
     requireStepUp('2fa:disable'),
     asyncHandler(async (req, res) => {
@@ -468,7 +465,7 @@ export function createAuthRouter({
         throw new AppError(parsed.error.issues[0]?.message || 'Invalid disable payload', 400);
       }
 
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user || !user.twoFactorEnabled || !user.twoFactorSecretEnc) {
         throw new AppError('Two-factor authentication is not enabled', 400);
       }
@@ -510,6 +507,7 @@ export function createAuthRouter({
 
   router.post(
     '/change-password',
+    generalLimiter,
     requireAuth,
     requireStepUp('password:change'),
     asyncHandler(async (req, res) => {
@@ -519,7 +517,7 @@ export function createAuthRouter({
       }
 
       const { currentPassword, newPassword } = parsed.data;
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) {
         throw new AppError('Unauthorized', 401);
       }
@@ -556,6 +554,7 @@ export function createAuthRouter({
 
   router.post(
     '/refresh',
+    generalLimiter,
     requireCsrf,
     asyncHandler(async (req, res) => {
       const rawToken = readRefreshCookie(req);
@@ -580,7 +579,7 @@ export function createAuthRouter({
         throw new AppError('Invalid or expired refresh token', 401);
       }
 
-      const user = await User.findById(result.session.user);
+      const user = await User.findOne({ _id: { $eq: result.session.user } });
       if (!user) {
         clearRefreshCookie(res);
         throw new AppError('Unauthorized', 401);
@@ -602,6 +601,7 @@ export function createAuthRouter({
 
   router.post(
     '/logout',
+    generalLimiter,
     requireCsrf,
     asyncHandler(async (req, res) => {
       const rawToken = readRefreshCookie(req);
@@ -626,6 +626,7 @@ export function createAuthRouter({
 
   router.post(
     '/logout-all',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
       const keepCurrent = Boolean(req.body?.keepCurrent);
@@ -651,6 +652,7 @@ export function createAuthRouter({
 
   router.get(
     '/sessions',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
       const sessions = await listUserSessions(req.user.id, req.user.sid);
@@ -660,6 +662,7 @@ export function createAuthRouter({
 
   router.delete(
     '/sessions/:id',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
       const revoked = await revokeUserSessionById(req.params.id, req.user.id, 'revoked_by_user');
@@ -686,13 +689,14 @@ export function createAuthRouter({
   // POST /api/v1/auth/step-up — issue short-lived (5m) purpose- & session-bound step-up token
   router.post(
     '/step-up',
+    authLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
       const { purpose, password, code, recoveryCode } = req.body || {};
       if (!purpose || typeof purpose !== 'string') {
         throw new AppError('Step-up purpose is required', 400);
       }
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user || !user.passwordHash) {
         throw new AppError('Password verification unavailable', 401);
       }
@@ -739,9 +743,10 @@ export function createAuthRouter({
   // Passkey (WebAuthn) management & passwordless login
   router.get(
     '/passkeys',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
-      const user = await User.findById(req.user.id, { passkeys: 1 }).lean();
+      const user = await User.findOne({ _id: { $eq: req.user.id } }, { passkeys: 1 }).lean();
       if (!user) throw new AppError('Unauthorized', 401);
       res.status(200).json({
         passkeys: (user.passkeys || []).map((pk) => ({
@@ -760,9 +765,10 @@ export function createAuthRouter({
 
   router.post(
     '/passkeys/register/options',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
       const options = await createPasskeyRegistrationOptions(user);
       res.status(200).json({ options });
@@ -771,6 +777,7 @@ export function createAuthRouter({
 
   router.post(
     '/passkeys/register/verify',
+    generalLimiter,
     requireAuth,
     requireStepUp('passkey:register'),
     asyncHandler(async (req, res) => {
@@ -785,7 +792,7 @@ export function createAuthRouter({
         throw new AppError('Invalid or expired WebAuthn challenge', 400);
       }
 
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
 
       const verification = await verifyPasskeyRegistration({
@@ -824,13 +831,14 @@ export function createAuthRouter({
 
   router.patch(
     '/passkeys/:id',
+    generalLimiter,
     requireAuth,
     asyncHandler(async (req, res) => {
       const nickname = String(req.body?.nickname || '').trim().slice(0, 64);
       if (!nickname) throw new AppError('Nickname is required', 400);
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
-      const pk = user.passkeys.id(req.params.id);
+      const pk = user.passkeys.id(String(req.params.id));
       if (!pk) throw new AppError('Passkey not found', 404);
       pk.nickname = nickname;
       await user.save();
@@ -840,12 +848,13 @@ export function createAuthRouter({
 
   router.delete(
     '/passkeys/:id',
+    generalLimiter,
     requireAuth,
     requireStepUp('passkey:delete'),
     asyncHandler(async (req, res) => {
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
-      const pk = user.passkeys.id(req.params.id);
+      const pk = user.passkeys.id(String(req.params.id));
       if (!pk) throw new AppError('Passkey not found', 404);
 
       const remainingPasskeys = user.passkeys.length - 1;
@@ -872,6 +881,7 @@ export function createAuthRouter({
 
   router.post(
     '/passkeys/login/options',
+    authLimiter,
     asyncHandler(async (_req, res) => {
       const options = await createPasskeyAuthenticationOptions();
       res.status(200).json({ options });
@@ -880,6 +890,7 @@ export function createAuthRouter({
 
   router.post(
     '/passkeys/login/verify',
+    authLimiter,
     asyncHandler(async (req, res) => {
       const { response } = req.body || {};
       const clientDataB64 = response?.response?.clientDataJSON;
@@ -961,6 +972,7 @@ export function createAuthRouter({
   // Account recovery: uniform response & timing, 15m single-use token, revokes all sessions, preserves 2FA
   router.post(
     '/forgot',
+    authLimiter,
     asyncHandler(async (req, res) => {
       const email = String(req.body?.email || '').trim().toLowerCase();
       const user = email ? await User.findOne({ email: { $eq: email }, isSystem: { $ne: true } }) : null;
@@ -992,6 +1004,7 @@ export function createAuthRouter({
 
   router.post(
     '/reset-password',
+    authLimiter,
     asyncHandler(async (req, res) => {
       const { token, newPassword } = req.body || {};
       if (!token || typeof token !== 'string' || !newPassword || typeof newPassword !== 'string') {

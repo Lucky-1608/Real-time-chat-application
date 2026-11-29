@@ -60,7 +60,10 @@ export async function indexMessageEmbedding(
 
 export async function removeMessageEmbedding(workspaceId, messageId) {
   if (!workspaceId || !messageId) return;
-  await MessageEmbedding.deleteOne({ workspace: workspaceId, message: messageId });
+  await MessageEmbedding.deleteOne({
+    workspace: { $eq: String(workspaceId) },
+    message: { $eq: String(messageId) },
+  });
 }
 
 export async function semanticSearchMessages({
@@ -72,7 +75,7 @@ export async function semanticSearchMessages({
   embeddingProvider = defaultEmbeddingProvider,
 }) {
   if (embeddingProvider.name !== 'mock-embedding') {
-    const ws = await Workspace.findById(workspaceId, { settings: 1 }).lean();
+    const ws = await Workspace.findOne({ _id: { $eq: String(workspaceId) } }, { settings: 1 }).lean();
     if (!ws?.settings?.allowExternalProcessing) {
       return { blockedByPolicy: true, results: [] };
     }
@@ -80,9 +83,9 @@ export async function semanticSearchMessages({
 
   const memberRooms = await Room.find(
     {
-      workspace: workspaceId,
-      'members.user': userId,
-      ...(roomId ? { _id: roomId } : {}),
+      workspace: { $eq: String(workspaceId) },
+      'members.user': { $eq: String(userId) },
+      ...(roomId ? { _id: { $eq: String(roomId) } } : {}),
     },
     { _id: 1, name: 1, type: 1 }
   ).lean();
@@ -96,7 +99,7 @@ export async function semanticSearchMessages({
 
   const queryVec = await embeddingProvider.embed(query);
   const candidates = await MessageEmbedding.find({
-    workspace: workspaceId,
+    workspace: { $eq: String(workspaceId) },
     room: { $in: roomIds },
   })
     .sort({ createdAt: -1 })

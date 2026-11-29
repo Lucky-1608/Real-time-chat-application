@@ -41,7 +41,7 @@ test.describe('Sub-phase 9.6: Multi-Context E2E & Accessibility Suite', () => {
     const inputA = pageA.getByPlaceholder(/message/i);
     await inputA.fill('Hello from Playwright E2E!');
     await inputA.press('Enter');
-    await expect(pageB.getByText('Hello from Playwright E2E!')).toBeVisible();
+    await expect(pageB.locator('[aria-label="Chat messages"]').getByText('Hello from Playwright E2E!')).toBeVisible();
 
     // 4. Language switch without reload
     await pageA.getByLabel('Language').selectOption('hi');
@@ -53,7 +53,7 @@ test.describe('Sub-phase 9.6: Multi-Context E2E & Accessibility Suite', () => {
     await inputA.fill('Sent while B was offline');
     await inputA.press('Enter');
     await contextB.setOffline(false);
-    await expect(pageB.getByText('Sent while B was offline')).toBeVisible();
+    await expect(pageB.locator('[aria-label="Chat messages"]').getByText('Sent while B was offline')).toBeVisible();
 
     // 6. Main chat screen axe scan (zero serious/critical violations)
     const chatAxe = await new AxeBuilder({ page: pageA }).analyze();

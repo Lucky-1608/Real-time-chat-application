@@ -5,6 +5,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_PATH = path.join(ROOT, 'docs', 'SBOM.cdx.json');
 
+function toPurl(name, version) {
+  if (name.startsWith('@') && name.includes('/')) {
+    const slashIdx = name.indexOf('/');
+    const scope = name.slice(0, slashIdx);
+    const pkg = name.slice(slashIdx + 1);
+    return `pkg:npm/${encodeURIComponent(scope)}/${encodeURIComponent(pkg)}@${encodeURIComponent(version)}`;
+  }
+  return `pkg:npm/${encodeURIComponent(name)}@${encodeURIComponent(version)}`;
+}
+
 function extractFromLockfile(lockPath, workspaceTag) {
   const raw = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
   const packages = raw.packages || {};
@@ -20,7 +30,7 @@ function extractFromLockfile(lockPath, workspaceTag) {
         type: 'library',
         name,
         version: meta.version,
-        purl: `pkg:npm/${name.startsWith('@') ? name.replaceAll('/', '%2F') : name}@${meta.version}`,
+        purl: toPurl(name, meta.version),
         scope: meta.dev ? 'optional' : 'required',
         properties: [{ name: 'pulsechat:workspace', value: workspaceTag }],
       };

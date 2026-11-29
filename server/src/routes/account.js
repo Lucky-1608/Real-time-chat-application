@@ -37,9 +37,8 @@ export function createAccountRouter({
 } = {}) {
   const router = Router();
   router.use(requireAuth);
-  if (rateLimiter) {
-    router.use(rateLimiter);
-  }
+  const limiter = rateLimiter || ((_req, _res, next) => next());
+  router.use(limiter);
 
   // DELETE /api/account — immediate account deletion & anonymization
   // Trade-off: Immediate execution is chosen over a delayed cooling-off queue so
@@ -48,6 +47,7 @@ export function createAccountRouter({
   // participants' conversation history remains coherent.
   router.delete(
     '/',
+    limiter,
     requireStepUp('account:delete'),
     asyncHandler(async (req, res) => {
       const parsed = deleteAccountSchema.safeParse(req.body || {});
@@ -55,7 +55,7 @@ export function createAccountRouter({
         throw new AppError(parsed.error.issues[0]?.message || 'Password is required', 400);
       }
 
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
 
       const { valid } = await passwordService.verifyPassword(parsed.data.password, user.passwordHash);
@@ -164,9 +164,10 @@ export function createAccountRouter({
   // POST /api/account/export — export only the requesting user's own data (1/day limit)
   router.post(
     '/export',
+    limiter,
     requireStepUp('account:export'),
     asyncHandler(async (req, res) => {
-      const user = await User.findById(req.user.id);
+      const user = await User.findOne({ _id: { $eq: req.user.id } });
       if (!user) throw new AppError('Unauthorized', 401);
 
       if (user.lastExportAt && Date.now() - user.lastExportAt.getTime() < ONE_DAY_MS) {

@@ -177,7 +177,7 @@ export async function revokeAllUserSessions(
   reason = 'logout_all',
   { exceptSessionId } = {}
 ) {
-  const filter = { user: userId, revokedAt: null };
+  const filter = { user: { $eq: userId }, revokedAt: null };
   if (exceptSessionId && mongoose.isValidObjectId(exceptSessionId)) {
     filter._id = { $ne: exceptSessionId };
   }
@@ -195,7 +195,7 @@ export async function listUserSessions(userId, currentSid) {
 
   const docs = await Session.find(
     {
-      user: userId,
+      user: { $eq: userId },
       revokedAt: null,
       expiresAt: { $gt: now },
       lastActiveAt: { $gt: idleCutoff },
@@ -222,7 +222,7 @@ export async function listUserSessions(userId, currentSid) {
 export async function revokeUserSessionById(sessionId, userId, reason = 'revoked_by_user') {
   if (!mongoose.isValidObjectId(sessionId)) return null;
   return Session.findOneAndUpdate(
-    { _id: sessionId, user: userId, revokedAt: null },
+    { _id: { $eq: sessionId }, user: { $eq: userId }, revokedAt: null },
     { $set: { revokedAt: new Date(), revokeReason: reason } },
     { new: true }
   );
@@ -240,7 +240,7 @@ export function touchSessionActivity(sessionId) {
   if (now - prev < LAST_ACTIVE_THROTTLE_MS) return;
 
   lastTouchedCache.set(key, now);
-  Session.updateOne({ _id: key, revokedAt: null }, { $set: { lastActiveAt: new Date(now) } }).catch(
+  Session.updateOne({ _id: { $eq: key }, revokedAt: null }, { $set: { lastActiveAt: new Date(now) } }).catch(
     () => {}
   );
 }
@@ -250,7 +250,7 @@ export async function isSessionActive(sessionId) {
   const now = new Date();
   const idleCutoff = new Date(now.getTime() - env.REFRESH_IDLE_DAYS * 86_400_000);
   const count = await Session.countDocuments({
-    _id: sessionId,
+    _id: { $eq: sessionId },
     revokedAt: null,
     expiresAt: { $gt: now },
     lastActiveAt: { $gt: idleCutoff },

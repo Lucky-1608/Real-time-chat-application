@@ -1139,8 +1139,8 @@ export function createRoomsRouter({
         workspaceId: req.workspaceId,
       });
       const scheduled = await ScheduledMessage.find({
-        room: room._id,
-        sender: req.user.id,
+        room: { $eq: room._id },
+        sender: { $eq: String(req.user.id) },
         status: 'pending',
       })
         .sort({ sendAt: 1 })
@@ -1160,7 +1160,12 @@ export function createRoomsRouter({
       const scheduledId = parseRoomId(req.params.scheduledId);
 
       const updated = await ScheduledMessage.findOneAndUpdate(
-        { _id: scheduledId, room: room._id, sender: req.user.id, status: 'pending' },
+        {
+          _id: { $eq: scheduledId },
+          room: { $eq: room._id },
+          sender: { $eq: String(req.user.id) },
+          status: 'pending',
+        },
         { $set: { status: 'cancelled' } },
         { new: true }
       );
@@ -1261,7 +1266,11 @@ export function createRoomsRouter({
       let sinceDate = member.lastReadAt || member.joinedAt || new Date(0);
       if (sinceMessageId) {
         const anchor = await Message.findOne(
-          { _id: sinceMessageId, workspace: room.workspace, room: room._id },
+          {
+            _id: { $eq: String(sinceMessageId) },
+            workspace: { $eq: room.workspace },
+            room: { $eq: room._id },
+          },
           { createdAt: 1 }
         ).lean();
         if (anchor?.createdAt) {

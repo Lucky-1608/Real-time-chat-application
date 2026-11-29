@@ -28,11 +28,15 @@ test.describe('Sub-phase 10.3: Onboarding Tour & Demo Content E2E', () => {
     expect(critical).toEqual([]);
 
     // Advance to step 2 and reload -> tour progress persists
-    await tour.getByRole('button', { name: 'Next' }).click();
+    await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/v1/users/me/onboarding') && res.request().method() === 'PATCH'),
+      tour.getByRole('button', { name: 'Next' }).click(),
+    ]);
     await expect(tour.getByText('Getting Started (2 / 4)')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole('region', { name: 'Getting started tour' })).toBeVisible();
+    await expect(page.getByText('#General').first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Getting started tour' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('Getting Started (2 / 4)')).toBeVisible();
 
     // Add demo content -> #demo-playground appears, then Remove demo content -> disappears

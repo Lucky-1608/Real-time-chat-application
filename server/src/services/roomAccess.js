@@ -25,8 +25,8 @@ export async function getRoomIfMember(
 ) {
   const validId = parseRoomId(roomId);
   const room = workspaceId
-    ? await Room.findOne({ _id: validId, workspace: workspaceId })
-    : await Room.findOne({ _id: validId }, null, { bypassTenantScope: true });
+    ? await Room.findOne({ _id: { $eq: validId }, workspace: { $eq: workspaceId } })
+    : await Room.findOne({ _id: { $eq: validId } }, null, { bypassTenantScope: true });
 
   if (!room) {
     throw new AppError('Room not found', 404);
