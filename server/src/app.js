@@ -33,6 +33,7 @@ import { defaultFloodControl } from './services/floodControl.js';
 import { requestIdMiddleware } from './services/logger.js';
 import { httpDurationHistogram, register as metricsRegister } from './services/metricsService.js';
 import { getFlags } from './services/featureFlags.js';
+import { defaultKeyring } from './services/keyring.js';
 import { generateOpenApiDocument } from './services/openapi.js';
 import { requireAdmin, requireAuth } from './middleware/auth.js';
 
@@ -121,6 +122,11 @@ export function createApp({
       blockedUri: report['blocked-uri'] || report.blockedURL,
     });
     res.status(204).end();
+  });
+
+  app.get('/.well-known/jwks.json', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(defaultKeyring.getJwks());
   });
 
   app.get('/health', (_req, res) => {

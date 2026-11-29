@@ -30,6 +30,12 @@ export const authFailuresCounter = new client.Counter({
   registers: [register],
 });
 
+export const legacyHs256TokensCounter = new client.Counter({
+  name: 'chat_legacy_hs256_tokens_total',
+  help: 'Total legacy HS256 access tokens accepted during EdDSA migration window',
+  registers: [register],
+});
+
 export const rateLimitHitsCounter = new client.Counter({
   name: 'chat_rate_limit_hits_total',
   help: 'Total HTTP/Socket rate limit rejections',

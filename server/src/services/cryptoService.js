@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import env from '../config/env.js';
+import { defaultKeyring } from './keyring.js';
 
 function deriveKey32(rawKey) {
   return crypto.createHash('sha256').update(String(rawKey)).digest();
@@ -7,17 +8,13 @@ function deriveKey32(rawKey) {
 
 function buildKeyRing() {
   const ring = new Map();
-  ring.set(env.ENCRYPTION_KEY_ID, deriveKey32(env.ENCRYPTION_KEY));
-
-  if (env.ENCRYPTION_PREVIOUS_KEYS) {
-    try {
-      const parsed = JSON.parse(env.ENCRYPTION_PREVIOUS_KEYS);
-      for (const [id, key] of Object.entries(parsed)) {
-        if (id && key) ring.set(id, deriveKey32(key));
-      }
-    } catch {
-      // Invalid JSON is ignored; primary key remains active
+  for (const entry of defaultKeyring.getVerifiableKeys('encryption')) {
+    if (entry.kid && entry.secret) {
+      ring.set(entry.kid, deriveKey32(entry.secret));
     }
+  }
+  if (!ring.has(env.ENCRYPTION_KEY_ID)) {
+    ring.set(env.ENCRYPTION_KEY_ID, deriveKey32(env.ENCRYPTION_KEY));
   }
   return ring;
 }

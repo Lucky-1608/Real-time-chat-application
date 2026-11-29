@@ -1,14 +1,26 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { assertProductionSecretsSafe, detectDotEnvFile } from '../services/secretsProvider.js';
 
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
     MONGO_URI: z.string().min(1, 'MONGO_URI is required'),
+    SECRETS_PROVIDER: z.enum(['env-file', 'vault']).default('env-file'),
+    VAULT_ADDR: z.string().optional().default(''),
+    VAULT_TOKEN: z.string().optional().default(''),
+    VAULT_SECRET_PATH: z.string().optional().default('secret/data/pulsechat'),
     JWT_SECRET: z
       .string()
-      .min(32, 'JWT_SECRET must be at least 32 characters long for HS256 security'),
+      .min(32, 'JWT_SECRET must be at least 32 characters long for HS256 security')
+      .optional(),
+    JWT_ISSUER: z.string().min(1).default('pulsechat-api'),
+    JWT_AUDIENCE: z.string().min(1).default('pulsechat-clients'),
+    JWT_LEGACY_HS256_ACCEPT: z.enum(['true', 'false']).default('true'),
+    JWT_CLOCK_TOLERANCE_SEC: z.coerce.number().int().min(0).max(60).default(5),
+    JWT_KEYRING_JSON: z.string().optional().default(''),
+    TOKEN_EPOCH: z.coerce.number().int().min(0).default(0),
     CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL (e.g. http://localhost:5173)'),
 
     // Optional S3-compatible storage credentials (AWS S3 / Cloudflare R2).
@@ -43,6 +55,12 @@ const envSchema = z
       .string()
       .min(32, 'ENCRYPTION_KEY must be at least 32 characters for AES-256-GCM'),
     ENCRYPTION_PREVIOUS_KEYS: z.string().optional().default(''),
+    SESSION_PEPPER_ID: z.string().min(1).default('p1'),
+    SESSION_PEPPER: z.string().optional().default(''),
+    SESSION_PREVIOUS_PEPPERS: z.string().optional().default(''),
+    WEBHOOK_SIGNING_KEY_ID: z.string().min(1).default('w1'),
+    WEBHOOK_SIGNING_SECRET: z.string().optional().default(''),
+    WEBHOOK_PREVIOUS_SECRETS: z.string().optional().default(''),
 
     // Flood control
     NEW_ACCOUNT_RESTRICTION_MINUTES: z.coerce.number().int().min(0).max(1440).default(10),
@@ -99,6 +117,12 @@ const envSchema = z
  * without terminating the test runner process.
  */
 export function parseEnv(rawEnv) {
+  assertProductionSecretsSafe({
+    nodeEnv: rawEnv.NODE_ENV,
+    providerType: rawEnv.SECRETS_PROVIDER || 'env-file',
+    envFileDetected: rawEnv.NODE_ENV === 'production' ? detectDotEnvFile() : false,
+  });
+
   const result = envSchema.safeParse(rawEnv);
 
   if (!result.success) {

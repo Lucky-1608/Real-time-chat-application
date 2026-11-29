@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { generateSecret, generateSync, generateURI } from 'otplib';
 import QRCode from 'qrcode';
 import env from '../config/env.js';
+import { signEdDsaJwt, verifyEdDsaJwt } from '../middleware/auth.js';
 import User from '../models/User.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -88,9 +89,7 @@ export async function consumeRecoveryCode(userId, rawCode) {
 }
 
 export function signMfaPendingToken(userId) {
-  return jwt.sign({ sub: userId, purpose: 'mfa_pending' }, env.JWT_SECRET, {
-    expiresIn: '5m',
-  });
+  return signEdDsaJwt({ sub: userId, purpose: 'mfa_pending' }, { expiresIn: '5m' });
 }
 
 export function verifyMfaPendingToken(token) {
@@ -98,7 +97,19 @@ export function verifyMfaPendingToken(token) {
     throw new AppError('Invalid or expired MFA session', 401);
   }
   try {
-    const payload = jwt.verify(token, env.JWT_SECRET);
+    let payload;
+    const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+    if (header?.alg === 'EdDSA') {
+      payload = verifyEdDsaJwt(token);
+    } else if (
+      header?.alg === 'HS256' &&
+      env.JWT_LEGACY_HS256_ACCEPT === 'true' &&
+      env.JWT_SECRET
+    ) {
+      payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
+    } else {
+      throw new Error('Invalid alg');
+    }
     if (payload?.purpose !== 'mfa_pending' || !payload?.sub) {
       throw new AppError('Invalid or expired MFA session', 401);
     }

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Session from '../models/Session.js';
 import env from '../config/env.js';
+import { defaultKeyring } from './keyring.js';
 
 const LAST_ACTIVE_THROTTLE_MS = 5 * 60 * 1000;
 const lastTouchedCache = new Map();
@@ -25,8 +26,24 @@ export function parseDeviceFromUserAgent(ua = '') {
   return `${browser} on ${os}`;
 }
 
-export function hashRefreshToken(rawToken) {
+export function hashRefreshToken(rawToken, pepperSecret) {
+  const activePepper =
+    pepperSecret !== undefined
+      ? pepperSecret
+      : defaultKeyring.getActiveKey('pepper')?.secret || '';
+  if (activePepper) {
+    return crypto.createHmac('sha256', activePepper).update(rawToken).digest('hex');
+  }
   return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function getCandidateRefreshTokenHashes(rawToken) {
+  const hashes = new Set();
+  for (const entry of defaultKeyring.getVerifiableKeys('pepper')) {
+    hashes.add(hashRefreshToken(rawToken, entry.secret || ''));
+  }
+  hashes.add(hashRefreshToken(rawToken, ''));
+  return Array.from(hashes);
 }
 
 export function generateRefreshToken() {
@@ -65,7 +82,7 @@ export async function rotateRefreshToken(rawToken) {
     return { status: 'invalid' };
   }
 
-  const tokenHash = hashRefreshToken(rawToken);
+  const tokenHashes = getCandidateRefreshTokenHashes(rawToken);
   const now = new Date();
   const idleCutoff = new Date(now.getTime() - env.REFRESH_IDLE_DAYS * 86_400_000);
 
@@ -74,14 +91,14 @@ export async function rotateRefreshToken(rawToken) {
 
   const rotated = await Session.findOneAndUpdate(
     {
-      currentTokenHash: tokenHash,
+      currentTokenHash: { $in: tokenHashes },
       revokedAt: null,
       expiresAt: { $gt: now },
       lastActiveAt: { $gt: idleCutoff },
     },
     {
       $set: {
-        previousTokenHash: tokenHash,
+        previousTokenHash: tokenHashes[0],
         currentTokenHash: nextTokenHash,
         rotatedAt: now,
         lastActiveAt: now,
@@ -96,14 +113,14 @@ export async function rotateRefreshToken(rawToken) {
 
   // Not the current active token; check if it was the immediately previous token.
   const existing = await Session.findOne({
-    $or: [{ currentTokenHash: tokenHash }, { previousTokenHash: tokenHash }],
+    $or: [{ currentTokenHash: { $in: tokenHashes } }, { previousTokenHash: { $in: tokenHashes } }],
   });
 
   if (!existing || existing.revokedAt || existing.expiresAt <= now || existing.lastActiveAt <= idleCutoff) {
     return { status: 'invalid' };
   }
 
-  if (existing.previousTokenHash === tokenHash && existing.rotatedAt) {
+  if (tokenHashes.includes(existing.previousTokenHash) && existing.rotatedAt) {
     const elapsedMs = now.getTime() - existing.rotatedAt.getTime();
     if (elapsedMs <= env.REFRESH_GRACE_MS) {
       return { status: 'grace', session: existing };
