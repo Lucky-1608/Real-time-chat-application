@@ -31,7 +31,7 @@
     "@simplewebauthn/server": "^14.1.0",
     "@socket.io/redis-adapter": "^8.3.0",
     "argon2": "^0.45.2",
-    "bcryptjs": "^2.4.3",
+    "bcryptjs": "^3.0.3",
     "clamscan": "^2.4.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
