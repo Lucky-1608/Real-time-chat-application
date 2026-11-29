@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "security:scan": "node scripts/security-scan.mjs",
-    "security:headers": "node scripts/check-headers.mjs --strict"
+    "security:headers": "node scripts/check-headers.mjs --strict",
+    "security:threat-check": "node scripts/check-threat-model.mjs"
   }
 }

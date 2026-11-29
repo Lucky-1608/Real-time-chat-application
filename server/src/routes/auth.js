@@ -27,6 +27,7 @@ import {
 } from '../services/passkeyService.js';
 import { requireStepUp, signStepUpToken } from '../services/stepUpService.js';
 import { decryptField, encryptField } from '../services/cryptoService.js';
+import { getCookieNames, readRefreshCookie } from '../services/cookiePolicy.js';
 import { audit } from '../services/auditService.js';
 import {
   consumeRecoveryCode,
@@ -62,17 +63,21 @@ function getCookieOptions() {
 }
 
 function setRefreshCookie(res, rawToken) {
-  res.cookie(REFRESH_COOKIE_NAME, rawToken, getCookieOptions());
+  const { refresh } = getCookieNames();
+  res.cookie(refresh, rawToken, getCookieOptions());
 }
 
 function clearRefreshCookie(res) {
   const opts = getCookieOptions();
-  res.clearCookie(REFRESH_COOKIE_NAME, {
-    httpOnly: opts.httpOnly,
-    secure: opts.secure,
-    sameSite: opts.sameSite,
-    path: opts.path,
-  });
+  const { refresh } = getCookieNames();
+  for (const name of new Set([REFRESH_COOKIE_NAME, refresh])) {
+    res.clearCookie(name, {
+      httpOnly: opts.httpOnly,
+      secure: opts.secure,
+      sameSite: opts.sameSite,
+      path: opts.path,
+    });
+  }
 }
 
 function disconnectSessionSockets(io, sessionIds, reason = 'Session revoked') {
@@ -542,7 +547,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
     '/refresh',
     requireCsrf,
     asyncHandler(async (req, res) => {
-      const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
+      const rawToken = readRefreshCookie(req);
       const result = await rotateRefreshToken(rawToken);
 
       if (result.status === 'reuse_detected') {
@@ -588,7 +593,7 @@ export function createAuthRouter({ rateLimiter, passwordService = defaultPasswor
     '/logout',
     requireCsrf,
     asyncHandler(async (req, res) => {
-      const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
+      const rawToken = readRefreshCookie(req);
       const revoked = await revokeSessionByToken(rawToken, 'logout');
       clearRefreshCookie(res);
 

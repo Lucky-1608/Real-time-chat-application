@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import env from '../config/env.js';
+import { getCookieNames, readCsrfCookie } from '../services/cookiePolicy.js';
 import { AppError } from './errorHandler.js';
 
 export const CSRF_COOKIE_NAME = 'csrfToken';
@@ -18,7 +19,8 @@ function getCsrfCookieOptions() {
 
 export function issueCsrfToken(res) {
   const token = crypto.randomBytes(32).toString('hex');
-  res.cookie(CSRF_COOKIE_NAME, token, getCsrfCookieOptions());
+  const { csrf } = getCookieNames();
+  res.cookie(csrf, token, getCsrfCookieOptions());
   return token;
 }
 
@@ -42,7 +44,7 @@ export function requireCsrf(req, _res, next) {
     return next(new AppError('Missing custom request header', 403));
   }
 
-  const cookieToken = req.cookies?.[CSRF_COOKIE_NAME];
+  const cookieToken = readCsrfCookie(req);
   const headerToken = req.headers['x-csrf-token'];
   if (
     typeof cookieToken !== 'string' ||

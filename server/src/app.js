@@ -31,7 +31,12 @@ import { defaultSummaryService } from './services/summaryService.js';
 import { defaultPasswordService } from './services/passwordService.js';
 import { defaultFloodControl } from './services/floodControl.js';
 import { requestIdMiddleware } from './services/logger.js';
-import { httpDurationHistogram, register as metricsRegister } from './services/metricsService.js';
+import {
+  cspViolationsCounter,
+  httpDurationHistogram,
+  register as metricsRegister,
+} from './services/metricsService.js';
+import { browserIsolationMiddleware, noStoreMiddleware } from './services/browserHardening.js';
 import { getFlags } from './services/featureFlags.js';
 import { getMongooseRuntimeOptions } from './services/dbHardening.js';
 import { defaultKeyring } from './services/keyring.js';
@@ -79,12 +84,23 @@ export function createApp({
           defaultSrc: ["'none'"],
           imgSrc: ["'self'", 'data:', ...ALLOWED_GIF_HOSTS.map((h) => `https://${h}`)],
           frameAncestors: ["'none'"],
+          formAction: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          ...(env.TRUSTED_TYPES_MODE === 'enforce'
+            ? { requireTrustedTypesFor: ["'script'"] }
+            : {}),
         },
       },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       hsts: { maxAge: 31_536_000, includeSubDomains: true },
       frameguard: { action: 'deny' },
     })
+  );
+  app.use(browserIsolationMiddleware());
+  app.use(
+    ['/api/v1/auth', '/api/auth', '/api/v1/account', '/api/account', '/api/v1/admin', '/api/admin'],
+    noStoreMiddleware
   );
   app.use(
     cors({
@@ -121,8 +137,12 @@ export function createApp({
 
   app.post('/api/csp-report', cspReportLimiter, (req, res) => {
     const report = req.body?.['csp-report'] || req.body || {};
+    const directive = String(
+      report['violated-directive'] || report.effectiveDirective || 'unknown'
+    ).slice(0, 64);
+    cspViolationsCounter.inc({ directive });
     console.warn('[csp-report]', {
-      violatedDirective: report['violated-directive'] || report.effectiveDirective,
+      violatedDirective: directive,
       blockedUri: report['blocked-uri'] || report.blockedURL,
     });
     res.status(204).end();

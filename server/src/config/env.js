@@ -96,6 +96,11 @@ const envSchema = z
     WEBAUTHN_RP_NAME: z.string().min(1).default('PulseChat'),
     WEBAUTHN_EXPECTED_ORIGINS: z.string().optional().default(''),
     STEP_UP_ENFORCE: z.enum(['true', 'false']).default('false'),
+
+    // Browser, Cookie & Transport Hardening (Sub-phase 18.4)
+    COOKIE_PREFIX_MODE: z.enum(['legacy', 'dual', 'enforced']).default('legacy'),
+    TRUSTED_TYPES_MODE: z.enum(['off', 'report-only', 'enforce']).default('report-only'),
+    CROSS_ORIGIN_ISOLATION_MODE: z.enum(['off', 'report-only', 'enforce']).default('report-only'),
   })
   .superRefine((data, ctx) => {
     const anyS3Set = Boolean(

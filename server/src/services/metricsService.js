@@ -36,6 +36,13 @@ export const legacyHs256TokensCounter = new client.Counter({
   registers: [register],
 });
 
+export const cspViolationsCounter = new client.Counter({
+  name: 'chat_csp_violations_total',
+  help: 'Total CSP / Trusted Types violation reports received',
+  labelNames: ['directive'],
+  registers: [register],
+});
+
 export const rateLimitHitsCounter = new client.Counter({
   name: 'chat_rate_limit_hits_total',
   help: 'Total HTTP/Socket rate limit rejections',
