@@ -4,6 +4,8 @@
   "scripts": {
     "security:scan": "node scripts/security-scan.mjs",
     "security:headers": "node scripts/check-headers.mjs --strict",
-    "security:threat-check": "node scripts/check-threat-model.mjs"
+    "security:threat-check": "node scripts/check-threat-model.mjs",
+    "sbom:generate": "node scripts/generate-sbom.mjs",
+    "sbom:check": "node scripts/generate-sbom.mjs --check"
   }
 }

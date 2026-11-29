@@ -18,6 +18,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  security-gates:
+    name: Threat Model & SBOM Gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: server/.nvmrc
+      - run: npm run security:threat-check
+      - run: npm run sbom:check
+
   server:
     name: Server Lint, Audit & Tests
     runs-on: ubuntu-latest
