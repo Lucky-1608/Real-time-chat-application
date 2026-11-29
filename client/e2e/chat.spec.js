@@ -27,7 +27,7 @@ test.describe('Sub-phase 9.6: Multi-Context E2E & Accessibility Suite', () => {
     await pageA.getByLabel(/username/i).fill(userA);
     await pageA.getByLabel(/password/i).fill(password);
     await pageA.getByRole('button', { name: /create account|register|sign up/i }).click();
-    await expect(pageA.getByText('#General')).toBeVisible();
+    await expect(pageA.getByText('#General').first()).toBeVisible();
 
     // 2. Register User B in isolated context
     await pageB.goto('/');
@@ -35,7 +35,7 @@ test.describe('Sub-phase 9.6: Multi-Context E2E & Accessibility Suite', () => {
     await pageB.getByLabel(/username/i).fill(userB);
     await pageB.getByLabel(/password/i).fill(password);
     await pageB.getByRole('button', { name: /create account|register|sign up/i }).click();
-    await expect(pageB.getByText('#General')).toBeVisible();
+    await expect(pageB.getByText('#General').first()).toBeVisible();
 
     // 3. Real-time send & receive
     const inputA = pageA.getByPlaceholder(/message/i);

@@ -15,7 +15,7 @@ test.describe('Sub-phase 10.3: Onboarding Tour & Demo Content E2E', () => {
     await page.getByLabel(/password/i).fill(password);
     await page.getByRole('button', { name: /create account|register|sign up/i }).click();
 
-    await expect(page.getByText('#General')).toBeVisible();
+    await expect(page.getByText('#General').first()).toBeVisible();
 
     // First-run tour appears automatically
     const tour = page.getByRole('region', { name: 'Getting started tour' });
