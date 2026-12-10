@@ -15,7 +15,7 @@
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
     "highlight.js": "^11.12.0",
-    "i18next": "^27.2.9",
+    "i18next": "^27.2.11",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^18.0.3",
@@ -26,7 +26,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.19.0",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.19.0",
